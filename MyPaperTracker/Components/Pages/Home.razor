@@ -1,0 +1,137 @@
+﻿@page "/"
+@using Microsoft.EntityFrameworkCore
+@using MyPaperTracker.Data
+@using MyPaperTracker.Services
+@inject AppDbContext Db
+@inject PaperManagerService PaperManager
+@rendermode InteractiveServer
+
+<PageTitle>Hệ thống Theo dõi Bài Báo</PageTitle>
+
+<div class="container mt-4">
+    <h2 class="text-primary fw-bold">📚 AI Paper Tracker (Hệ Thật)</h2>
+    
+    <div class="card p-3 mb-4 shadow-sm">
+        <h4>Chủ đề đang theo dõi: <b>@topicName</b></h4>
+        
+        @if (isLoading)
+        {
+            <button class="btn btn-secondary w-100 fw-bold py-2 mt-2" disabled>
+                ⏳ HỆ THỐNG ĐANG XỬ LÝ 1 REQUEST DUY NHẤT... VUI LÒNG CHỜ...
+            </button>
+        }
+        else
+        {
+            <button class="btn btn-success w-100 fw-bold py-2 mt-2" @onclick="HandleSyncClick">
+                🔄 Cập nhật bài báo mới nhất (Real)
+            </button>
+        }
+    </div>
+
+    @if (errorMessage != null)
+    {
+        <div class="alert alert-warning">⚠️ @errorMessage</div>
+    }
+
+    <div class="btn-group mb-3" role="group">
+        <button class="btn @(showOnlyFavorites ? "btn-outline-primary" : "btn-primary")" @onclick="() => SetFilter(false)">Tất cả bài báo</button>
+        <button class="btn @(showOnlyFavorites ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetFilter(true)">❤️ Bài báo yêu thích (@(papers?.Count(p => p.IsFavorite) ?? 0))</button>
+    </div>
+
+    @if (papers == null || papers.Count == 0)
+    {
+        <div class="text-center p-5 border rounded bg-light">
+            <p class="text-muted mb-0"><i>Database hiện tại chưa có bài báo nào. Hãy bấm nút Cập nhật ở trên để hệ thống quét dữ liệu thật nhé fence!</i></p>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var p in papers)
+            {
+                <div class="col-12 mb-3">
+                    <div class="card shadow-sm border-start border-primary border-4">
+                        <div class="card-body">
+                            <h5 class="card-title text-dark fw-bold">@p.Title</h5>
+                            <h6 class="card-subtitle mb-2 text-muted">Tác giả: @p.Authors</h6>
+                            
+                            <div class="alert alert-info mt-3 py-2">
+                                <strong>🤖 AI Tóm Tắt (Gemini):</strong><br />
+                                @(string.IsNullOrEmpty(p.ShortSummary) ? "Đang chờ AI tạo tóm tắt..." : p.ShortSummary)
+                            </div>
+                            
+                            <a href="@p.Url" target="_blank" class="btn btn-sm btn-outline-primary">🔗 Đọc gốc</a>
+                            <button class="btn btn-sm @(p.IsFavorite ? "btn-danger" : "btn-outline-danger") ms-2" @onclick="() => ToggleFavorite(p)">
+                                ❤️ @(p.IsFavorite ? "Đã lưu" : "Lưu yêu thích")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string topicName = "Machine Learning";
+    private List<Paper>? papers = new();
+    private bool isLoading = false;
+    private bool showOnlyFavorites = false;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPapersFromDb();
+    }
+
+    private async Task LoadPapersFromDb()
+    {
+        var query = Db.Papers.AsQueryable();
+        if (showOnlyFavorites)
+        {
+            query = query.Where(p => p.IsFavorite == true);
+        }
+        papers = await query.OrderByDescending(p => p.Id).ToListAsync();
+    }
+
+    private async Task HandleSyncClick()
+    {
+        if (isLoading) return;
+
+        isLoading = true;
+        errorMessage = null;
+        StateHasChanged(); // Ép giao diện xóa nút bấm cũ, thay bằng nút disabled ngay lập tức
+
+        try
+        {
+            // Ép hệ thống nghỉ hẳn 2 giây để giãn cách với API chống 429
+            await Task.Delay(2000);
+
+            await PaperManager.SyncAndSummarizeAsync(1);
+            await LoadPapersFromDb();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Có lỗi xảy ra: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SetFilter(bool onlyFavorites)
+    {
+        showOnlyFavorites = onlyFavorites;
+        await LoadPapersFromDb();
+    }
+
+    private async Task ToggleFavorite(Paper p)
+    {
+        p.IsFavorite = !p.IsFavorite;
+        Db.Papers.Update(p);
+        await Db.SaveChangesAsync();
+        await LoadPapersFromDb();
+    }
+}
