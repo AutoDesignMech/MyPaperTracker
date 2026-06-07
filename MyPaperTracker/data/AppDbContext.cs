@@ -4,7 +4,11 @@ namespace MyPaperTracker.Data;
 
 public class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    {
+        // Ép SQLite tự động tạo file database và tất cả các bảng nếu chưa tồn tại
+        Database.EnsureCreated();
+    }
 
     public DbSet<User> Users { get; set; }
     public DbSet<Topic> Topics { get; set; }
@@ -12,9 +16,6 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Seed sẵn 1 chủ đề để test cho nhanh
-        modelBuilder.Entity<Topic>().HasData(
-            new Topic { Id = 1, Name = "Machine Learning" }
-        );
+        base.OnModelCreating(modelBuilder);
     }
 }

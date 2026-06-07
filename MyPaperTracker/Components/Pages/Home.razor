@@ -8,111 +8,358 @@
 
 <PageTitle>Hệ thống Theo dõi Bài Báo</PageTitle>
 
-<div class="container mt-4">
-    <h2 class="text-primary fw-bold">📚 AI Paper Tracker (Hệ Thật)</h2>
-    
-    <div class="card p-3 mb-4 shadow-sm">
-        <h4>Chủ đề đang theo dõi: <b>@topicName</b></h4>
-        
-        @if (isLoading)
-        {
-            <button class="btn btn-secondary w-100 fw-bold py-2 mt-2" disabled>
-                ⏳ HỆ THỐNG ĐANG XỬ LÝ 1 REQUEST DUY NHẤT... VUI LÒNG CHỜ...
-            </button>
-        }
-        else
-        {
-            <button class="btn btn-success w-100 fw-bold py-2 mt-2" @onclick="HandleSyncClick">
-                🔄 Cập nhật bài báo mới nhất (Real)
-            </button>
-        }
-    </div>
+@if (currentUser == null)
+{
+    <div class="container mt-5" style="max-width: 450px;">
+        <div class="card shadow p-4 border-0 rounded-3">
+            <h3 class="text-center text-primary fw-bold mb-4">📚 AI Paper Tracker</h3>
+            
+            <div class="nav nav-pills nav-justified mb-3" role="tablist">
+                <button class="nav-link @(isLoginTab ? "active" : "")" @onclick="() => ToggleTab(true)">🔑 Đăng Nhập</button>
+                <button class="nav-link @(!isLoginTab ? "active" : "")" @onclick="() => ToggleTab(false)">📝 Đăng Ký</button>
+            </div>
 
-    @if (errorMessage != null)
-    {
-        <div class="alert alert-warning">⚠️ @errorMessage</div>
-    }
-
-    <div class="btn-group mb-3" role="group">
-        <button class="btn @(showOnlyFavorites ? "btn-outline-primary" : "btn-primary")" @onclick="() => SetFilter(false)">Tất cả bài báo</button>
-        <button class="btn @(showOnlyFavorites ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetFilter(true)">❤️ Bài báo yêu thích (@(papers?.Count(p => p.IsFavorite) ?? 0))</button>
-    </div>
-
-    @if (papers == null || papers.Count == 0)
-    {
-        <div class="text-center p-5 border rounded bg-light">
-            <p class="text-muted mb-0"><i>Database hiện tại chưa có bài báo nào. Hãy bấm nút Cập nhật ở trên để hệ thống quét dữ liệu thật nhé fence!</i></p>
-        </div>
-    }
-    else
-    {
-        <div class="row">
-            @foreach (var p in papers)
+            @if (!string.IsNullOrEmpty(authErrorMessage))
             {
-                <div class="col-12 mb-3">
-                    <div class="card shadow-sm border-start border-primary border-4">
-                        <div class="card-body">
-                            <h5 class="card-title text-dark fw-bold">@p.Title</h5>
-                            <h6 class="card-subtitle mb-2 text-muted">Tác giả: @p.Authors</h6>
-                            
-                            <div class="alert alert-info mt-3 py-2">
-                                <strong>🤖 AI Tóm Tắt (Gemini):</strong><br />
-                                @(string.IsNullOrEmpty(p.ShortSummary) ? "Đang chờ AI tạo tóm tắt..." : p.ShortSummary)
-                            </div>
-                            
-                            <a href="@p.Url" target="_blank" class="btn btn-sm btn-outline-primary">🔗 Đọc gốc</a>
-                            <button class="btn btn-sm @(p.IsFavorite ? "btn-danger" : "btn-outline-danger") ms-2" @onclick="() => ToggleFavorite(p)">
-                                ❤️ @(p.IsFavorite ? "Đã lưu" : "Lưu yêu thích")
-                            </button>
-                        </div>
+                <div class="alert alert-danger py-2 small text-center">⚠️ @authErrorMessage</div>
+            }
+            @if (!string.IsNullOrEmpty(authSuccessMessage))
+            {
+                <div class="alert alert-success py-2 small text-center">✅ @authSuccessMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label small fw-bold">Tên đăng nhập:</label>
+                <input type="text" class="form-control" placeholder="Nhập username..." @bind="inputUsername" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-bold">Mật khẩu:</label>
+                <input type="password" class="form-control" placeholder="Nhập password..." @bind="inputPassword" />
+            </div>
+
+            @if (isLoginTab)
+            {
+                <button class="btn btn-primary w-100 fw-bold py-2" @onclick="HandleLogin">ĐĂNG NHẬP</button>
+            }
+            else
+            {
+                <button class="btn btn-success w-100 fw-bold py-2" @onclick="HandleRegister">TẠO TÀI KHOẢN MỚI</button>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4" style="max-width: 1200px;">
+        
+        <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-4">
+            <h2 class="text-primary fw-bold mb-0">📚 Xin chào, <span class="text-dark">@currentUser.Username</span>!</h2>
+            <button class="btn btn-outline-danger btn-sm fw-bold px-3" @onclick="Logout">🚪 Đăng xuất</button>
+        </div>
+
+        <div class="card p-3 shadow-sm border-0 bg-light mb-4 rounded-3">
+            <div class="row align-items-center">
+                <div class="col-lg-4 mb-3 mb-lg-0">
+                    <h5 class="text-primary fw-bold mb-2">📁 Thêm chủ đề theo dõi:</h5>
+                    <div class="input-group">
+                        <input type="text" class="form-control" placeholder="Ví dụ: Computer Vision, LLM..." @bind="topicInput" />
+                        <button class="btn btn-primary fw-bold" @onclick="SaveTopic">➕ Thêm</button>
                     </div>
+                </div>
+                <div class="col-lg-8">
+                    <h5 class="text-secondary fw-bold mb-2">🎯 Chọn chủ đề để xem:</h5>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var t in topics)
+                        {
+                            <div class="btn-group shadow-sm">
+                                <button class="btn fw-bold px-3 @(selectedTopicId == t.Id ? "btn-primary" : "btn-outline-primary bg-white")" @onclick="() => SelectTopic(t.Id)">
+                                    📝 @t.Name
+                                </button>
+                                <button class="btn btn-sm @(selectedTopicId == t.Id ? "btn-primary border-start" : "btn-outline-danger bg-white")" @onclick="() => DeleteTopic(t.Id)" title="Xóa chủ đề">
+                                    🗑️
+                                </button>
+                            </div>
+                        }
+                        @if (!topics.Any())
+                        {
+                            <span class="text-muted italic small py-2">Bạn chưa thêm chủ đề nào. Hãy nhập tên ở ô bên cạnh!</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (selectedTopicId > 0)
+            {
+                <div class="mt-3 border-top pt-3 d-flex justify-content-end">
+                    @if (isLoading)
+                    {
+                        <button class="btn btn-secondary fw-bold py-2 px-4 shadow-sm" disabled>
+                            <span class="spinner-border spinner-border-sm me-2"></span> AI ĐANG QUÉT VÀ TÓM TẮT DATA THẬT... VUI LÒNG CHỜ...
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-success fw-bold py-2 px-4 shadow" @onclick="HandleSyncClick">
+                            🔄 Cập nhật bài báo mới từ arXiv cho nhóm này
+                        </button>
+                    }
                 </div>
             }
         </div>
-    }
-</div>
+
+        <div class="row g-3 mb-4 align-items-center">
+            <div class="col-md-7 col-lg-8">
+                <div class="input-group shadow-sm">
+                    <span class="input-group-text bg-white border-end-0">🔍</span>
+                    <input type="text" class="form-control border-start-0 py-2" placeholder="Tìm nhanh theo tựa đề hoặc tác giả bài báo..." @bind="searchKeyword" @bind:event="oninput" @onkeyup="LoadPapersFromDb" />
+                </div>
+            </div>
+            <div class="col-md-5 col-lg-4 text-md-end">
+                <div class="btn-group w-100 shadow-sm" role="group">
+                    <button class="btn py-2 fw-bold @(!showOnlyFavorites ? "btn-dark" : "btn-outline-dark bg-white")" @onclick="() => SetFilter(false)">📚 Tất cả bài viết</button>
+                    <button class="btn py-2 fw-bold @(showOnlyFavorites ? "btn-danger" : "btn-outline-danger bg-white")" @onclick="() => SetFilter(true)">❤️ Yêu thích</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-12">
+                <h4 class="text-dark fw-bold mb-3 d-flex align-items-center">
+                    📰 Danh Sách Bài Báo Đang Hiển Thị
+                    <span class="badge bg-secondary ms-2 fs-6">@(papers?.Count ?? 0) bài</span>
+                </h4>
+
+                @if (papers == null || papers.Count == 0)
+                {
+                    <div class="text-center py-5 border rounded bg-white shadow-sm text-muted">
+                        <i class="fs-1 d-block mb-2">📭</i>
+                        Chưa có dữ liệu bài báo nào. Hãy đảm bảo bạn đã chọn một chủ đề phía trên và bấm nút <strong>"Cập nhật bài báo mới từ arXiv"</strong> nhé!
+                    </div>
+                }
+                else
+                {
+                    <div class="row">
+                        @foreach (var p in papers)
+                        {
+                            <div class="col-12 mb-3">
+                                <div class="card h-100 shadow-sm border-start border-4 rounded-3 @(p.IsFavorite ? "border-danger" : "border-primary")">
+                                    <div class="card-body p-4">
+                                        
+                                        <div class="d-flex justify-content-between align-items-start gap-3">
+                                            <h4 class="card-title fw-bold text-dark mb-1 lh-base">@p.Title</h4>
+                                            <button class="btn btn-link text-decoration-none p-0 fs-3 lh-1" @onclick="() => ToggleFavorite(p)" title="@(p.IsFavorite ? "Bỏ thích" : "Yêu thích")">
+                                                @(p.IsFavorite ? "❤️" : "🤍")
+                                            </button>
+                                        </div>
+                                        
+                                        <div class="d-flex flex-wrap gap-3 mb-2 text-muted small fw-medium">
+                                            <span>👥 Tác giả: <strong class="text-dark">@p.Authors</strong></span>
+                                            <span>📅 Đăng ngày: <strong>@p.PublishedDate.ToString("dd/MM/yyyy")</strong></span>
+                                        </div>
+
+                                        <div class="text-warning mb-3" style="font-size: 1.1rem; letter-spacing: 2px;">
+                                            @string.Join("", Enumerable.Repeat("⭐", p.HotScore))@string.Join("", Enumerable.Repeat("☆", 5 - p.HotScore))
+                                            <span class="text-muted small ms-2 fw-normal" style="letter-spacing: normal;">(AI Đánh giá độ hot: @p.HotScore/5)</span>
+                                        </div>
+
+                                        <div class="mb-3">
+                                            <strong class="text-dark small d-block mb-1">📋 Tóm tắt Abstract gốc (arXiv):</strong>
+                                            <p class="card-text text-secondary mb-0" style="font-size: 0.92rem; text-align: justify; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">
+                                                @p.Abstract
+                                            </p>
+                                        </div>
+                                        
+                                        <div class="p-3 mb-3 rounded-3 bg-light border-start border-4 border-success text-dark shadow-inner">
+                                            <div class="fw-bold text-success mb-1" style="font-size: 0.9rem;">🤖 Ý CHÍNH TÓM TẮT TỪ GROQ AI (Llama 3.3):</div>
+                                            <div style="font-size: 1rem; font-style: italic; line-height: 1.5; text-align: justify;">
+                                                @p.ShortSummary
+                                            </div>
+                                        </div>
+
+                                        <div class="d-flex justify-content-end">
+                                            <a href="@p.Url" target="_blank" class="btn btn-sm btn-outline-primary fw-bold px-3 py-1.5 rounded-pill shadow-sm">
+                                                📖 Đọc toàn văn bản gốc tại arXiv
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
 
 @code {
-    private string topicName = "Machine Learning";
-    private List<Paper>? papers = new();
-    private bool isLoading = false;
-    private bool showOnlyFavorites = false;
-    private string? errorMessage;
+    // --- STATE ĐĂNG NHẬP / ĐĂNG KÝ MỚI ---
+    private User? currentUser;
+    private bool isLoginTab = true;
+    private string inputUsername = string.Empty;
+    private string inputPassword = string.Empty;
+    private string authErrorMessage = string.Empty;
+    private string authSuccessMessage = string.Empty;
 
-    protected override async Task OnInitializedAsync()
+    // --- STATE QUẢN LÝ NỘI DUNG ---
+    private List<Topic> topics = new();
+    private List<Paper> papers = new();
+    private string topicInput = string.Empty;
+    private string searchKeyword = string.Empty;
+    private int selectedTopicId = 0;
+    private bool showOnlyFavorites = false;
+    private bool isLoading = false;
+
+    private void ToggleTab(bool showLogin)
     {
+        isLoginTab = showLogin;
+        authErrorMessage = string.Empty;
+        authSuccessMessage = string.Empty;
+    }
+
+    private async Task HandleLogin()
+    {
+        authErrorMessage = string.Empty;
+        authSuccessMessage = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(inputUsername) || string.IsNullOrWhiteSpace(inputPassword))
+        {
+            authErrorMessage = "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.";
+            return;
+        }
+
+        var uname = inputUsername.Trim().ToLower();
+        var user = await Db.Users.FirstOrDefaultAsync(u => u.Username.ToLower() == uname);
+
+        if (user == null || user.Password != inputPassword)
+        {
+            authErrorMessage = "Tên đăng nhập hoặc mật khẩu không chính xác.";
+            return;
+        }
+
+        currentUser = user;
+        inputUsername = string.Empty;
+        inputPassword = string.Empty;
+
+        await LoadTopicsFromDb();
         await LoadPapersFromDb();
+    }
+
+    private async Task HandleRegister()
+    {
+        authErrorMessage = string.Empty;
+        authSuccessMessage = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(inputUsername) || string.IsNullOrWhiteSpace(inputPassword))
+        {
+            authErrorMessage = "Vui lòng điền đầy đủ thông tin tài khoản mới.";
+            return;
+        }
+
+        var uname = inputUsername.Trim().ToLower();
+        var checkUser = await Db.Users.AnyAsync(u => u.Username.ToLower() == uname);
+
+        if (checkUser)
+        {
+            authErrorMessage = "Tên tài khoản này đã tồn tại trên hệ thống.";
+            return;
+        }
+
+        var newUser = new User { Username = uname, Password = inputPassword };
+        Db.Users.Add(newUser);
+        await Db.SaveChangesAsync();
+
+        authSuccessMessage = "Đăng ký thành công! Hãy chuyển qua tab Đăng nhập nhé.";
+        inputUsername = string.Empty;
+        inputPassword = string.Empty;
+        isLoginTab = true;
+    }
+
+    private void Logout()
+    {
+        currentUser = null;
+        topics.Clear();
+        papers.Clear();
+        selectedTopicId = 0;
+        inputUsername = string.Empty;
+        inputPassword = string.Empty;
+    }
+
+    private async Task LoadTopicsFromDb()
+    {
+        if (currentUser == null) return;
+        topics = await Db.Topics.Where(t => t.UserId == currentUser.Id).ToListAsync();
+        
+        if (!topics.Any(t => t.Id == selectedTopicId) && topics.Any())
+        {
+            selectedTopicId = topics.First().Id;
+        }
+        else if (!topics.Any())
+        {
+            selectedTopicId = 0;
+        }
     }
 
     private async Task LoadPapersFromDb()
     {
+        if (currentUser == null) return;
         var query = Db.Papers.AsQueryable();
+
+        if (selectedTopicId > 0)
+            query = query.Where(p => p.TopicId == selectedTopicId);
+
         if (showOnlyFavorites)
-        {
-            query = query.Where(p => p.IsFavorite == true);
-        }
+            query = query.Where(p => p.IsFavorite);
+
+        if (!string.IsNullOrWhiteSpace(searchKeyword))
+            query = query.Where(p => p.Title.Contains(searchKeyword) || p.Authors.Contains(searchKeyword));
+
         papers = await query.OrderByDescending(p => p.Id).ToListAsync();
+    }
+
+    private async Task SelectTopic(int id)
+    {
+        selectedTopicId = id;
+        await LoadPapersFromDb();
+    }
+
+    private async Task SaveTopic()
+    {
+        if (string.IsNullOrWhiteSpace(topicInput) || currentUser == null) return;
+
+        var newTopic = new Topic { Name = topicInput.Trim(), UserId = currentUser.Id };
+        Db.Topics.Add(newTopic);
+        await Db.SaveChangesAsync();
+        
+        selectedTopicId = newTopic.Id;
+        topicInput = string.Empty;
+        
+        await LoadTopicsFromDb();
+        await LoadPapersFromDb();
+    }
+
+    private async Task DeleteTopic(int id)
+    {
+        var topic = await Db.Topics.FindAsync(id);
+        if (topic != null)
+        {
+            Db.Topics.Remove(topic);
+            await Db.SaveChangesAsync();
+        }
+        await LoadTopicsFromDb();
+        await LoadPapersFromDb();
     }
 
     private async Task HandleSyncClick()
     {
-        if (isLoading) return;
-
+        if (isLoading || selectedTopicId <= 0) return;
         isLoading = true;
-        errorMessage = null;
-        StateHasChanged(); // Ép giao diện xóa nút bấm cũ, thay bằng nút disabled ngay lập tức
+        StateHasChanged();
 
         try
         {
-            // Ép hệ thống nghỉ hẳn 2 giây để giãn cách với API chống 429
-            await Task.Delay(2000);
-
-            await PaperManager.SyncAndSummarizeAsync(1);
+            await PaperManager.SyncAndSummarizeAsync(selectedTopicId);
             await LoadPapersFromDb();
-        }
-        catch (Exception ex)
-        {
-            errorMessage = $"Có lỗi xảy ra: {ex.Message}";
         }
         finally
         {
@@ -132,6 +379,5 @@
         p.IsFavorite = !p.IsFavorite;
         Db.Papers.Update(p);
         await Db.SaveChangesAsync();
-        await LoadPapersFromDb();
     }
 }
