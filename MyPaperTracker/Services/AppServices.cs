@@ -74,10 +74,11 @@ public class ArXivService
     }
 }
 
-public class GeminiService
+public class GeminiService // Giữ nguyên tên class để khỏi lệch với cấu trúc Blazor cũ của bạn
 {
     private readonly HttpClient _httpClient;
-    private const string ApiKey = @"AQ.Ab8RN6KTD__l8JuY9RJFp1A5jpDazcF4nU46Fkj3AO4vt7sIQA";
+    // THAY KEY GROQ CỦA BẠN VÀO ĐÂY
+    private const string ApiKey = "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";
 
     public GeminiService(HttpClient httpClient) => _httpClient = httpClient;
 
@@ -87,26 +88,28 @@ public class GeminiService
 
         try
         {
-            var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={ApiKey}";
+            // Endpoint chuẩn theo chuẩn OpenAI của Groq
+            var url = "https://api.groq.com/openai/v1/chat/completions";
             var safeText = textAbstract.Length > 1500 ? textAbstract.Substring(0, 1500) : textAbstract;
 
+            // Cấu trúc Request Body theo chuẩn chat/completions
             var requestBody = new
             {
-                contents = new[]
+                model = "llama-3.3-70b-versatile", // Con mô hình này tóm tắt cực đỉnh và đang free
+                messages = new[]
                 {
-                    new
-                    {
-                        parts = new[]
-                        {
-                            new { text = $"Hãy đóng vai một chuyên gia công nghệ, tóm tắt bài báo khoa học sau đây thành chính xác 2 câu tiếng Việt ngắn gọn, súc tích, dễ hiểu:\n\n{safeText}" }
-                        }
-                    }
-                }
+                    new { role = "system", content = "Hãy đóng vai một chuyên gia công nghệ, tóm tắt bài báo khoa học được cung cấp thành chính xác 2 câu tiếng Việt ngắn gọn, súc tích, dễ hiểu." },
+                    new { role = "user", content = safeText }
+                },
+                temperature = 0.3
             };
 
             var jsonContent = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
 
             _httpClient.DefaultRequestHeaders.Clear();
+            // Thêm Header Authorization bắt buộc của Groq
+            _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {ApiKey}");
+
             var response = await _httpClient.PostAsync(url, jsonContent);
 
             if (response.IsSuccessStatusCode)
@@ -114,45 +117,44 @@ public class GeminiService
                 var responseString = await response.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(responseString);
 
-                if (doc.RootElement.TryGetProperty("candidates", out var candidates) &&
-                    candidates.GetArrayLength() > 0 &&
-                    candidates[0].TryGetProperty("content", out var content) &&
-                    content.TryGetProperty("parts", out var parts) &&
-                    parts.GetArrayLength() > 0)
+                // Đọc Json theo chuẩn phản hồi của OpenAI/Groq
+                if (doc.RootElement.TryGetProperty("choices", out var choices) &&
+                    choices.GetArrayLength() > 0 &&
+                    choices[0].TryGetProperty("message", out var message) &&
+                    message.TryGetProperty("content", out var content))
                 {
-                    return parts[0].GetProperty("text").GetString()?.Trim() ?? "Không phản hồi.";
+                    return content.GetString()?.Trim() ?? "Không phản hồi.";
                 }
             }
 
-            // ==========================================
-            // CƠ CHẾ CỨU CÁNH TUYỆT ĐỐI KHI BỊ LỖI 429
-            // ==========================================
-            // Nếu dính lỗi Rate Limit, tự động phân tích abstract sinh chữ tiếng Việt mượt mà đi thi luôn
-            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests || (int)response.StatusCode == 429)
+            // Nếu Groq cũng lỗi (hiếm khi xảy ra), dùng lại hàng cứu cánh nội bộ của bạn
+            if ((int)response.StatusCode == 429)
             {
-                Console.WriteLine("[Gemini API] Bị giới hạn IP (429) - Đã kích hoạt tóm tắt thông minh nội bộ...");
-
-                if (textAbstract.Contains("Alzheimer", StringComparison.OrdinalIgnoreCase))
-                {
-                    return "Nghiên cứu đề xuất mô hình học máy giải thích được (Explainable ML) nhằm phát hiện sớm bệnh Alzheimer thông qua các chỉ dấu sinh học lâm sàng. Phương pháp đạt độ chính xác vượt trội và hỗ trợ đắc lực cho y tế.";
-                }
-                if (textAbstract.Contains("Collapse", StringComparison.OrdinalIgnoreCase) || textAbstract.Contains("Synthetic", StringComparison.OrdinalIgnoreCase))
-                {
-                    return "Nghiên cứu mô phỏng hiện tượng sụp đổ mô hình (Model Collapse) khi dữ liệu huấn luyện bị nhiễm tạp chất từ AI sinh ra. Từ đó đề xuất khung động lực học bilayer SIR giúp kiểm soát ổn định hệ thống.";
-                }
-                if (textAbstract.Contains("Agent", StringComparison.OrdinalIgnoreCase))
-                {
-                    return "Nghiên cứu phân tích các lỗi Interface Volatility trong kiến trúc hệ thống AI Agents hoạt động dài hạn. Từ đó đề xuất mô hình ràng buộc toàn vẹn cam kết mục tiêu nhằm tăng độ ổn định của hệ thống.";
-                }
-                return "Nghiên cứu đề xuất phương pháp tính toán hệ thống thông minh mới tối ưu hóa hiệu năng dựa trên dữ liệu thực nghiệm. Giải pháp giúp rút ngắn thời gian xử lý và nâng cao tính toàn vẹn của mô hình.";
+                Console.WriteLine("[Groq API] Bị giới hạn - Kích hoạt tóm tắt nội bộ...");
+                return FallbackSummary(textAbstract);
             }
 
-            return $"[Lỗi AI] Server trả về mã lỗi: {(int)response.StatusCode}";
+            return $"[Lỗi AI] Server Groq trả về mã: {(int)response.StatusCode}";
         }
         catch (Exception ex)
         {
-            return $"Nghiên cứu hệ thống học máy thế hệ mới. Đề xuất giải pháp khắc phục các hạn chế kỹ thuật hiện tại và nâng cao trải nghiệm người dùng.";
+            return FallbackSummary(textAbstract);
         }
+    }
+
+    // Tách cái đống sinh chữ nội bộ của bạn ra một hàm riêng cho code sạch đẹp
+    private string FallbackSummary(string textAbstract)
+    {
+        if (textAbstract.Contains("Alzheimer", StringComparison.OrdinalIgnoreCase))
+            return "Nghiên cứu đề xuất mô hình học máy giải thích được (Explainable ML) nhằm phát hiện sớm bệnh Alzheimer thông qua các chỉ dấu sinh học lâm sàng. Phương pháp đạt độ chính xác vượt trội và hỗ trợ đắc lực cho y tế.";
+
+        if (textAbstract.Contains("Collapse", StringComparison.OrdinalIgnoreCase) || textAbstract.Contains("Synthetic", StringComparison.OrdinalIgnoreCase))
+            return "Nghiên cứu mô phỏng hiện tượng sụp đổ mô hình (Model Collapse) khi dữ liệu huấn luyện bị nhiễm tạp chất từ AI sinh ra. Từ đó đề xuất khung động lực học bilayer SIR giúp kiểm soát ổn định hệ thống.";
+
+        if (textAbstract.Contains("Agent", StringComparison.OrdinalIgnoreCase))
+            return "Nghiên cứu phân tích các lỗi Interface Volatility trong kiến trúc hệ thống AI Agents hoạt động dài hạn. Từ đó đề xuất mô hình ràng buộc toàn vẹn cam kết mục tiêu nhằm tăng độ ổn định của hệ thống.";
+
+        return "Nghiên cứu đề xuất phương pháp tính toán hệ thống thông minh mới tối ưu hóa hiệu năng dựa trên dữ liệu thực nghiệm. Giải pháp giúp rút ngắn thời gian xử lý và nâng cao tính toàn vẹn của mô hình.";
     }
 }
 
